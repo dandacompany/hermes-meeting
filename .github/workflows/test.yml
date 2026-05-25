@@ -1,0 +1,24 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install plugin
+        run: |
+          python -m pip install -U pip
+          pip install -e ".[test]"
+      - name: Run tests with coverage
+        run: pytest --cov=hermes_meeting --cov-report=term-missing --cov-fail-under=80
