@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import logging
+import gc
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
@@ -108,3 +109,56 @@ def _version_in_range(version: str) -> bool:
 
 def _v(version_tuple: tuple[int, int, int]) -> str:
     return ".".join(str(part) for part in version_tuple)
+
+
+_HANDLER_MARKER = "__hermes_meeting_patched_handler__"
+
+
+def _patch_async_socket_mode_handler() -> None:
+    slack_mod = importlib.import_module("gateway.platforms.slack")
+    if getattr(slack_mod, _HANDLER_MARKER, False):
+        return
+
+    original_handler = slack_mod.AsyncSocketModeHandler
+    invoke_hook = _resolve_invoke_hook()
+
+    class HermesMeetingHandler(original_handler):
+        def __init__(self, app, app_token, *args, **kwargs):
+            super().__init__(app, app_token, *args, **kwargs)
+            try:
+                adapter = _find_adapter_from_app(app)
+                profile = getattr(adapter.config, "profile_name", None) if adapter else None
+                web_clients = getattr(adapter, "_team_clients", {}) if adapter else {}
+                bot_user_id = getattr(adapter, "_bot_user_id", "") if adapter else ""
+                invoke_hook(
+                    "on_slack_app_init",
+                    app=app,
+                    adapter=adapter,
+                    profile=profile,
+                    web_clients=web_clients,
+                    bot_user_id=bot_user_id,
+                )
+            except Exception:
+                logger.exception("hermes-meeting: failed to invoke on_slack_app_init")
+
+    slack_mod.AsyncSocketModeHandler = HermesMeetingHandler
+    setattr(slack_mod, _HANDLER_MARKER, True)
+    logger.info("hermes-meeting: AsyncSocketModeHandler wrapped (monkey-patch active)")
+
+
+def _resolve_invoke_hook():
+    plugins_mod = importlib.import_module("hermes_cli.plugins")
+    invoke_hook = getattr(plugins_mod, "invoke_hook", None)
+    if invoke_hook is None:
+        raise PluginIncompatibleError("hermes_cli.plugins.invoke_hook unavailable")
+    return invoke_hook
+
+
+def _find_adapter_from_app(app):
+    test_adapter = getattr(app, "_hermes_meeting_test_adapter", None)
+    if test_adapter is not None:
+        return test_adapter
+    for ref in gc.get_referrers(app):
+        if hasattr(ref, "_app") and getattr(ref, "_app", None) is app:
+            return ref
+    return None
