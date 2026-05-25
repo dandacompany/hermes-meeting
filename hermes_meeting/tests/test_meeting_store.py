@@ -132,3 +132,33 @@ async def test_get_active_in_channel(tmp_path):
     await store.create(_sample_meeting(id="M-C", channel_id="C2", status="active"))
     in_c1 = await store.get_active_in_channel("C1")
     assert in_c1.id == "M-B"
+
+
+async def test_atomic_write_leaves_no_tmp_files(tmp_path):
+    store = MeetingStore(root=tmp_path)
+    await store.create(_sample_meeting(id="M-X"))
+    tmp_files = list(tmp_path.glob("*.tmp.*"))
+    assert tmp_files == []
+
+
+async def test_backup_is_created_on_write(tmp_path):
+    store = MeetingStore(root=tmp_path)
+    await store.create(_sample_meeting(id="M-A"))
+    await store.create(_sample_meeting(id="M-B"))
+    assert (tmp_path / "meetings.json.bak").exists()
+
+
+async def test_corrupted_file_restored_from_backup(tmp_path):
+    store = MeetingStore(root=tmp_path)
+    await store.create(_sample_meeting(id="M-A"))
+    await store.create(_sample_meeting(id="M-B"))
+    (tmp_path / "meetings.json").write_text("{ broken json")
+    store2 = MeetingStore(root=tmp_path)
+    m = await store2.get("M-A")
+    assert m is not None
+
+
+async def test_corrupted_file_no_backup_raises(tmp_path):
+    (tmp_path / "meetings.json").write_text("{ broken json")
+    with pytest.raises(MeetingStoreCorruptedError):
+        MeetingStore(root=tmp_path)
