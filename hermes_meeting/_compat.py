@@ -186,3 +186,27 @@ def _patch_send_voice_reply() -> None:
     runner_cls._send_voice_reply = patched
     setattr(runner_cls, _VOICE_MARKER, True)
     logger.info("hermes-meeting: _send_voice_reply wrapped (monkey-patch active)")
+
+
+def install_compat() -> _CompatStatus:
+    status = _verify_hermes_api()
+    if status.native_hooks_present:
+        logger.info(
+            "hermes-meeting: native hooks detected (Hermes %s), monkey-patch skipped",
+            status.hermes_version,
+        )
+        return status
+
+    plugins_mod = importlib.import_module("hermes_cli.plugins")
+    plugins_mod.VALID_HOOKS.add("on_slack_app_init")
+    plugins_mod.VALID_HOOKS.add("transform_tts_text")
+
+    _patch_async_socket_mode_handler()
+    _patch_send_voice_reply()
+
+    logger.info(
+        "hermes-meeting: monkey-patched (Hermes %s, Bolt %s)",
+        status.hermes_version,
+        status.bolt_version,
+    )
+    return status
