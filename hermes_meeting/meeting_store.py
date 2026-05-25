@@ -154,3 +154,68 @@ class MeetingStore:
         data = self._read_raw()
         raw = data["meetings"].get(meeting_id)
         return Meeting.from_dict(raw) if raw else None
+
+    async def list_active(self, channel_id: str | None = None) -> list[Meeting]:
+        data = self._read_raw()
+        actives = [
+            Meeting.from_dict(m)
+            for m in data["meetings"].values()
+            if m["status"] in ("setup", "active", "paused", "waiting")
+            and (channel_id is None or m["channel_id"] == channel_id)
+        ]
+        return sorted(actives, key=lambda m: m.created_at, reverse=True)
+
+    async def list_recent_ended(self, channel_id: str, limit: int = 3) -> list[Meeting]:
+        data = self._read_raw()
+        endeds = [
+            Meeting.from_dict(m)
+            for m in data["meetings"].values()
+            if m["status"] == "ended" and m["channel_id"] == channel_id
+        ]
+        endeds.sort(key=lambda m: m.ended_at or m.updated_at, reverse=True)
+        return endeds[:limit]
+
+    async def update(self, meeting_id: str, **fields: Any) -> Meeting:
+        async with self._lock:
+            data = self._read_raw()
+            raw = data["meetings"].get(meeting_id)
+            if raw is None:
+                raise MeetingNotFoundError(meeting_id)
+            for key, value in fields.items():
+                raw[key] = value
+            raw["updated_at"] = datetime.now(timezone.utc).isoformat()
+            data["meetings"][meeting_id] = raw
+            self._write_raw(data)
+            self._rebuild_thread_index(data)
+            return Meeting.from_dict(raw)
+
+    async def transition(self, meeting_id: str, *, status: Status) -> Meeting:
+        async with self._lock:
+            data = self._read_raw()
+            raw = data["meetings"].get(meeting_id)
+            if raw is None:
+                raise MeetingNotFoundError(meeting_id)
+            current = raw["status"]
+            if status not in _ALLOWED_TRANSITIONS.get(current, set()):
+                raise InvalidTransitionError(f"{current} -> {status} not allowed")
+            raw["status"] = status
+            raw["updated_at"] = datetime.now(timezone.utc).isoformat()
+            if status == "ended":
+                raw["ended_at"] = raw["updated_at"]
+            data["meetings"][meeting_id] = raw
+            self._write_raw(data)
+            self._rebuild_thread_index(data)
+            return Meeting.from_dict(raw)
+
+    async def find_by_session_thread(self, thread_id: str) -> Meeting | None:
+        mid = self._thread_index.get(thread_id)
+        return await self.get(mid) if mid else None
+
+    async def get_active_in_channel(self, channel_id: str) -> Meeting | None:
+        actives = await self.list_active(channel_id=channel_id)
+        actives.sort(key=lambda m: (m.status != "active", -_ts(m.updated_at)))
+        return actives[0] if actives else None
+
+
+def _ts(dt: datetime) -> float:
+    return dt.timestamp()
