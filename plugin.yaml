@@ -1,0 +1,18 @@
+name: hermes-meeting
+version: 2.0.0
+description: "Slack Block Kit /meeting UI for Hermes multi-profile meetings"
+author: Dante Labs
+license: MIT
+kind: standalone
+entry: hermes_meeting:register
+hooks:
+  - on_slack_app_init
+  - transform_tts_text
+  - pre_gateway_dispatch
+commands:
+  - meeting
+requires:
+  python: ">=3.11"
+  hermes: ">=0.12.0,<0.15.0"
+  slack_bolt: ">=1.18.0"
+state_dir: hermes-meeting

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hermes-meeting"
+version = "2.0.0"
+description = "Slack Block Kit /meeting UI for Hermes multi-profile meetings"
+authors = [{ name = "Dante Labs" }]
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "slack-bolt>=1.18",
+    "slack-sdk>=3.27",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "pytest-mock>=3.12",
+    "pytest-cov>=4.1",
+]
+
+[project.entry-points."hermes_agent.plugins"]
+hermes-meeting = "hermes_meeting:register"
+
+[tool.hatch.build.targets.wheel]
+packages = ["hermes_meeting"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["hermes_meeting/tests"]
+markers = [
+    "slow: tests longer than 5 seconds",
+    "requires_hermes: tests that import real hermes modules",
+]
+
+[tool.coverage.run]
+source = ["hermes_meeting"]
+omit = ["hermes_meeting/tests/*"]
