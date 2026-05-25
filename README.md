@@ -8,11 +8,16 @@ Slack Block Kit `/meeting` UI for Hermes multi-profile meetings.
 curl -fsSL https://raw.githubusercontent.com/dandacompany/hermes-meeting/main/install.sh | bash
 ```
 
-Or, via Hermes plugin manager:
+Or, via Hermes plugin manager (manual path):
 
 ```bash
 hermes plugins install dandacompany/hermes-meeting
+hermes plugins enable hermes-meeting
+pip install -e ~/.hermes/plugins/hermes-meeting   # required so `python -m hermes_meeting` works
+hermes gateway restart
 ```
+
+> **Note**: `hermes plugins install` only clones the repository. The extra `pip install -e ...` line registers `hermes_meeting` as an importable Python package so the `doctor` self-check and the monkey-patch compat layer can load. The `install.sh` one-liner above handles this automatically.
 
 After installation, restart your gateway and run `/meeting` in any Slack channel.
 
