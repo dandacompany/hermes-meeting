@@ -112,6 +112,7 @@ def _v(version_tuple: tuple[int, int, int]) -> str:
 
 
 _HANDLER_MARKER = "__hermes_meeting_patched_handler__"
+_VOICE_MARKER = "__hermes_meeting_patched_voice__"
 
 
 def _patch_async_socket_mode_handler() -> None:
@@ -162,3 +163,26 @@ def _find_adapter_from_app(app):
         if hasattr(ref, "_app") and getattr(ref, "_app", None) is app:
             return ref
     return None
+
+
+def _patch_send_voice_reply() -> None:
+    run_mod = importlib.import_module("gateway.run")
+    runner_cls = run_mod.GatewayRunner
+    if getattr(runner_cls, _VOICE_MARKER, False):
+        return
+
+    original = runner_cls._send_voice_reply
+    invoke_hook = _resolve_invoke_hook()
+
+    async def patched(self, event, text):
+        try:
+            for result in invoke_hook("transform_tts_text", text=text, event=event):
+                if isinstance(result, str):
+                    text = result
+        except Exception:
+            logger.warning("transform_tts_text hook failed; using original text", exc_info=True)
+        return await original(self, event, text)
+
+    runner_cls._send_voice_reply = patched
+    setattr(runner_cls, _VOICE_MARKER, True)
+    logger.info("hermes-meeting: _send_voice_reply wrapped (monkey-patch active)")
